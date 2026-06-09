@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Segregador · Roteirização V2</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --border: #1f2433;
+    --border-lit: #2e3550;
+    --accent: #00e5a0;
+    --accent2: #0077ff;
+    --accent3: #ffb800;
+    --text: #e4e8f0;
+    --text-dim: #6b7592;
+    --danger: #ff4d6a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+
+  header { border-bottom: 1px solid var(--border); padding: 16px 32px; display: flex; align-items: center; gap: 16px; background: var(--surface); flex-shrink: 0; }
+  .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  header h1 { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--accent); }
+  header span { font-size: 12px; color: var(--text-dim); margin-left: auto; font-family: 'IBM Plex Mono', monospace; }
+
+  .app { display: grid; grid-template-columns: 340px 1fr; flex: 1; height: calc(100vh - 57px); overflow: hidden; }
+
+  .sidebar { border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; overflow-y: auto; }
+  .sidebar::-webkit-scrollbar { width: 4px; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 2px; }
+
+  .sidebar-section { border-bottom: 1px solid var(--border); padding: 20px; }
+  .sidebar-section h2 { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 14px; }
+
+  /* DROP ZONES */
+  .dropzone { border: 1.5px dashed var(--border-lit); border-radius: 8px; padding: 18px 16px; text-align: center; cursor: pointer; transition: all .2s; background: var(--bg); margin-bottom: 8px; }
+  .dropzone:hover, .dropzone.drag-over { border-color: var(--accent); background: rgba(0,229,160,.04); }
+  .dropzone.bulky { border-color: rgba(255,184,0,.3); }
+  .dropzone.bulky:hover { border-color: var(--accent3); background: rgba(255,184,0,.04); }
+  .dropzone .icon { font-size: 22px; margin-bottom: 6px; }
+  .dropzone p { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+  .dropzone strong { color: var(--accent); }
+  .dropzone.bulky strong { color: var(--accent3); }
+
+  .file-status { display: none; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(0,229,160,.06); border: 1px solid rgba(0,229,160,.2); border-radius: 6px; font-size: 12px; margin-bottom: 4px; }
+  .file-status.bulky-status { background: rgba(255,184,0,.06); border-color: rgba(255,184,0,.2); }
+  .file-status .file-icon { font-size: 16px; }
+  .file-status .file-info { flex: 1; min-width: 0; }
+  .file-status .file-name { color: var(--accent); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+  .file-status.bulky-status .file-name { color: var(--accent3); }
+  .file-status .file-meta { color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; font-size: 10px; }
+  .btn-clear { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 14px; padding: 0 2px; }
+  .btn-clear:hover { color: var(--danger); }
+
+  /* RULE CARDS */
+  .rule-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 8px; }
+  .rule-card.ready { border-color: rgba(0,229,160,.3); }
+  .rule-card.empty { opacity: .4; }
+  .rule-card.needs-bulky { border-color: rgba(255,184,0,.25); }
+  .rule-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .rule-num { width: 22px; height: 22px; border-radius: 50%; background: var(--border-lit); color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .rule-card.ready .rule-num { background: rgba(0,229,160,.15); color: var(--accent); }
+  .rule-card.needs-bulky .rule-num { background: rgba(255,184,0,.15); color: var(--accent3); }
+  .rule-name { font-size: 12px; font-weight: 600; font-family: 'IBM Plex Mono', monospace; color: var(--text); flex: 1; }
+  .rule-count { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: var(--accent); }
+  .rule-count.zero { color: var(--text-dim); font-size: 11px; }
+  .rule-count.waiting { color: var(--accent3); font-size: 10px; }
+  .rule-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rule-tag { font-size: 10px; font-family: 'IBM Plex Mono', monospace; padding: 2px 7px; border-radius: 3px; background: rgba(0,119,255,.1); color: var(--accent2); border: 1px solid rgba(0,119,255,.2); }
+  .rule-tag.bulky { background: rgba(255,184,0,.1); color: var(--accent3); border-color: rgba(255,184,0,.2); }
+
+  /* MAIN */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+  .main-toolbar { border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 12px; background: var(--surface); flex-shrink: 0; }
+  .stats-badge { font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border-lit); color: var(--text-dim); }
+  .stats-badge b { color: var(--text); }
+  .spacer { flex: 1; }
+  .btn { padding: 8px 18px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; font-family: 'IBM Plex Sans', sans-serif; transition: all .15s; display: flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:disabled { opacity: .35; cursor: not-allowed; filter: none; }
+
+  .results-area { flex: 1; overflow-y: auto; padding: 24px; }
+  .results-area::-webkit-scrollbar { width: 6px; }
+  .results-area::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 3px; }
+
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-dim); text-align: center; gap: 12px; }
+  .empty-state .big-icon { font-size: 48px; opacity: .3; }
+  .empty-state p { font-size: 14px; }
+  .empty-state small { font-size: 12px; opacity: .6; }
+
+  /* RESULT TABLE */
+  .result-table { width: 100%; border-collapse: collapse; }
+  .result-table thead th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); padding: 0 16px 10px; border-bottom: 1px solid var(--border); }
+  .result-table tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
+  .result-table tbody tr:hover { background: rgba(255,255,255,.02); }
+  .result-table td { padding: 14px 16px; font-size: 13px; vertical-align: middle; }
+  .file-num { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-dim); }
+  .file-label { font-weight: 600; font-family: 'IBM Plex Mono', monospace; color: var(--text); }
+  .file-rules { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag { font-size: 10px; font-family: 'IBM Plex Mono', monospace; padding: 2px 7px; border-radius: 3px; background: rgba(0,119,255,.1); color: var(--accent2); border: 1px solid rgba(0,119,255,.2); white-space: nowrap; }
+  .tag.bulky { background: rgba(255,184,0,.1); color: var(--accent3); border-color: rgba(255,184,0,.2); }
+  .count-cell { font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600; color: var(--accent); text-align: right; }
+  .count-cell.zero { color: var(--text-dim); font-size: 13px; }
+  .count-cell.waiting { color: var(--accent3); font-size: 11px; }
+  .fname-cell { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-dim); }
+  .dl-btn { padding: 6px 14px; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-lit); background: transparent; color: var(--text-dim); font-family: 'IBM Plex Sans', sans-serif; transition: all .15s; white-space: nowrap; }
+  .dl-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .dl-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+  #toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface); border: 1px solid var(--accent); color: var(--accent); padding: 12px 20px; border-radius: 8px; font-size: 13px; font-family: 'IBM Plex Mono', monospace; display: none; z-index: 100; box-shadow: 0 4px 24px rgba(0,0,0,.5); }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-dot"></div>
+  <h1>Segregador · Roteirização V2</h1>
+  <span id="header-date"></span>
+</header>
+
+<div class="app">
+  <aside class="sidebar">
+
+    <!-- CSV PRINCIPAL -->
+    <div class="sidebar-section">
+      <h2>📦 CSV Principal</h2>
+      <div class="dropzone" id="dz-main">
+        <div class="icon">⬆</div>
+        <p>Arraste o CSV de roteirização<br>ou <strong>clique para selecionar</strong></p>
+      </div>
+      <div class="file-status" id="fs-main">
+        <span class="file-icon">📄</span>
+        <div class="file-info">
+          <div class="file-name" id="fname-main"></div>
+          <div class="file-meta" id="fmeta-main"></div>
+        </div>
+        <button class="btn-clear" id="clear-main">✕</button>
+      </div>
+      <input type="file" id="fi-main" accept=".csv" style="display:none"/>
+    </div>
+
+    <!-- CSV BULKY -->
+    <div class="sidebar-section">
+      <h2>📦 CSV Bulky</h2>
+      <div class="dropzone bulky" id="dz-bulky">
+        <div class="icon">⬆</div>
+        <p>Arraste o CSV de Bulky<br>ou <strong>clique para selecionar</strong></p>
+      </div>
+      <div class="file-status bulky-status" id="fs-bulky">
+        <span class="file-icon">📄</span>
+        <div class="file-info">
+          <div class="file-name" id="fname-bulky"></div>
+          <div class="file-meta" id="fmeta-bulky"></div>
+        </div>
+        <button class="btn-clear" id="clear-bulky">✕</button>
+      </div>
+      <input type="file" id="fi-bulky" accept=".csv" style="display:none"/>
+    </div>
+
+    <!-- REGRAS -->
+    <div class="sidebar-section">
+      <h2>⚙ Regras gravadas</h2>
+      <div id="rule-cards"></div>
+    </div>
+
+  </aside>
+
+  <main class="main">
+    <div class="main-toolbar">
+      <div class="stats-badge">Linhas: <b id="stat-rows">—</b></div>
+      <div class="stats-badge">Bulky IDs: <b id="stat-bulky">—</b></div>
+      <div class="stats-badge">IDs totais: <b id="stat-total">—</b></div>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" id="btn-export-all" disabled>↓ Exportar ZIP com 6 arquivos</button>
+    </div>
+    <div class="results-area" id="results-area">
+      <div class="empty-state">
+        <div class="big-icon">📦</div>
+        <p>Importe o CSV principal e o CSV Bulky</p>
+        <small>Os 6 arquivos serão gerados automaticamente</small>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const today = new Date();
+document.getElementById('header-date').textContent =
+  today.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).toUpperCase();
+const dateStr = today.toISOString().slice(0,10).replace(/-/g,'');
+
+// ── State ─────────────────────────────────────────────────────────
+let rawData = [];
+let bulkyIds = new Set();
+let results = [];
+let mainLoaded = false;
+let bulkyLoaded = false;
+
+// ── Rules ─────────────────────────────────────────────────────────
+const RULES = [
+  {
+    id: 1, label: 'FAKE-UTR',
+    tags: ['CICLO FINAL = FAKE-UTR'],
+    filename: () => `IDs_FAKE-UTR_${dateStr}.csv`,
+    needsBulky: false,
+    filter: (rows) => rows.filter(r => r['CICLO FINAL'] === 'FAKE-UTR')
+  },
+  {
+    id: 2, label: 'FAKE-OTR',
+    tags: ['CICLO FINAL = FAKE-OTR'],
+    filename: () => `IDs_FAKE-OTR_${dateStr}.csv`,
+    needsBulky: false,
+    filter: (rows) => rows.filter(r => r['CICLO FINAL'] === 'FAKE-OTR')
+  },
+  {
+    id: 3, label: 'CHP',
+    tags: ['CICLO FINAL = CHP'],
+    filename: () => `IDs_CHP_${dateStr}.csv`,
+    needsBulky: false,
+    filter: (rows) => rows.filter(r => r['CICLO FINAL'] === 'CHP')
+  },
+  {
+    id: 4, label: 'AM · EOVER',
+    tags: ['CICLO FINAL = AM', 'Destino_Modificado = EOVER'],
+    filename: () => `IDs_AM_EOVER_${dateStr}.csv`,
+    needsBulky: false,
+    filter: (rows) => rows.filter(r => r['CICLO FINAL'] === 'AM' && r['Destino_Modificado'] === 'EOVER')
+  },
+  {
+    id: 5, label: 'AM · BULKY',
+    tags: ['CICLO FINAL = AM', 'TIPO = BULKY', 'excluindo arq. 1–4'],
+    filename: () => `IDs_AM_BULKY_${dateStr}.csv`,
+    needsBulky: true,
+    filter: (rows, excludeIds) => rows.filter(r =>
+      r['CICLO FINAL'] === 'AM' &&
+      bulkyIds.has(String(r['Id_Unidad'])) &&
+      !excludeIds.has(String(r['Id_Unidad']))
+    )
+  },
+  {
+    id: 6, label: 'AM · restante',
+    tags: ['CICLO FINAL = AM', 'excluindo arq. 4 e 5'],
+    filename: () => `IDs_AM_restante_${dateStr}.csv`,
+    needsBulky: false,
+    filter: (rows, excludeIds) => rows.filter(r =>
+      r['CICLO FINAL'] === 'AM' &&
+      !excludeIds.has(String(r['Id_Unidad']))
+    )
+  }
+];
+
+// ── Render rule cards ─────────────────────────────────────────────
+function renderRuleCards(counts) {
+  const area = document.getElementById('rule-cards');
+  area.innerHTML = RULES.map(rule => {
+    const count = (counts && counts[rule.id] !== undefined) ? counts[rule.id] : null;
+    const waiting = rule.needsBulky && !bulkyLoaded;
+    let cardClass = '';
+    if (count !== null && !waiting) cardClass = count === 0 ? 'empty' : 'ready';
+    if (waiting && mainLoaded) cardClass = 'needs-bulky';
+
+    const countVal = (count !== null && !isNaN(count)) ? Number(count) : null;
+
+    return `<div class="rule-card ${cardClass}">
+      <div class="rule-header">
+        <div class="rule-num">${rule.id}</div>
+        <div class="rule-name">${rule.label}</div>
+        ${countVal !== null && !waiting
+          ? `<div class="rule-count ${countVal===0?'zero':''}">${countVal===0?'0':countVal.toLocaleString('pt-BR')}</div>`
+          : waiting && mainLoaded
+            ? `<div class="rule-count waiting">aguarda bulky</div>`
+            : ''}
+      </div>
+      <div class="rule-tags">
+        ${rule.tags.map(t => `<span class="rule-tag ${t.includes('Bulky')||t.includes('∈')?'bulky':''}">${t}</span>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+renderRuleCards(null);
+
+// ── File handling ─────────────────────────────────────────────────
+function setupDrop(dzId, fiId, fsId, fnId, fmId, clearId, isBulky) {
+  const dz = document.getElementById(dzId);
+  const fi = document.getElementById(fiId);
+  const fs = document.getElementById(fsId);
+
+  dz.addEventListener('click', () => fi.click());
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0]; if (f) readFile(f, isBulky, dz, fs, fnId, fmId);
+  });
+  fi.addEventListener('change', () => { if (fi.files[0]) readFile(fi.files[0], isBulky, dz, fs, fnId, fmId); });
+
+  document.getElementById(clearId).addEventListener('click', () => {
+    dz.style.display = ''; fs.style.display = 'none'; fi.value = '';
+    if (isBulky) { bulkyIds = new Set(); bulkyLoaded = false; document.getElementById('stat-bulky').textContent = '—'; }
+    else { rawData = []; mainLoaded = false; document.getElementById('stat-rows').textContent = '—'; }
+    results = [];
+    renderRuleCards(null);
+    resetResults();
+  });
+}
+
+setupDrop('dz-main','fi-main','fs-main','fname-main','fmeta-main','clear-main', false);
+setupDrop('dz-bulky','fi-bulky','fs-bulky','fname-bulky','fmeta-bulky','clear-bulky', true);
+
+function readFile(file, isBulky, dz, fs, fnId, fmId) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    if (isBulky) parseBulky(e.target.result, file.name, file.size, dz, fs, fnId, fmId);
+    else parseMain(e.target.result, file.name, file.size, dz, fs, fnId, fmId);
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+// ── CSV Parsers ───────────────────────────────────────────────────
+function detectSep(h) {
+  const c = { ',': (h.match(/,/g)||[]).length, ';': (h.match(/;/g)||[]).length, '\t': (h.match(/\t/g)||[]).length };
+  return Object.keys(c).reduce((a,b) => c[a]>c[b]?a:b);
+}
+function splitLine(line, sep) {
+  const r=[]; let cur=''; let q=false;
+  for (let i=0;i<line.length;i++){const c=line[i];if(c==='"'){q=!q;}else if(c===sep&&!q){r.push(cur);cur='';}else{cur+=c;}}
+  r.push(cur); return r;
+}
+function csvToRows(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const sep = detectSep(lines[0]);
+  const cols = lines[0].split(sep).map(c => c.trim().replace(/^"|"$/g,''));
+  const rows = [];
+  for (let i=1;i<lines.length;i++){
+    const vals = splitLine(lines[i], sep);
+    if (vals.length < 2) continue;
+    const row = {};
+    cols.forEach((c,j) => row[c] = (vals[j]||'').trim().replace(/^"|"$/g,''));
+    rows.push(row);
+  }
+  return rows;
+}
+
+function parseMain(text, filename, size, dz, fs, fnId, fmId) {
+  rawData = csvToRows(text);
+  mainLoaded = true;
+  dz.style.display = 'none'; fs.style.display = 'flex';
+  document.getElementById(fnId).textContent = filename;
+  document.getElementById(fmId).textContent = `${rawData.length.toLocaleString('pt-BR')} linhas · ${(size/1024).toFixed(0)} KB`;
+  document.getElementById('stat-rows').textContent = rawData.length.toLocaleString('pt-BR');
+  toast(`✔ CSV principal: ${rawData.length.toLocaleString('pt-BR')} linhas`);
+  tryProcess();
+}
+
+function parseBulky(text, filename, size, dz, fs, fnId, fmId) {
+  const rows = csvToRows(text);
+  bulkyIds = new Set(rows.filter(r => r['TIPO'] === 'BULKY').map(r => String(r['SHP_SHIPMENT_ID']).trim()).filter(Boolean));
+  bulkyLoaded = true;
+  dz.style.display = 'none'; fs.style.display = 'flex';
+  document.getElementById(fnId).textContent = filename;
+  document.getElementById(fmId).textContent = `${bulkyIds.size.toLocaleString('pt-BR')} IDs BULKY · ${(size/1024).toFixed(0)} KB`;
+  document.getElementById('stat-bulky').textContent = bulkyIds.size.toLocaleString('pt-BR');
+  toast(`✔ CSV Bulky: ${bulkyIds.size.toLocaleString('pt-BR')} IDs classificados como BULKY`);
+  tryProcess();
+}
+
+// ── Process ───────────────────────────────────────────────────────
+function tryProcess() {
+  if (!mainLoaded) { renderRuleCards(null); return; }
+
+  const ids1 = RULES[0].filter(rawData).map(r => r['Id_Unidad']).filter(Boolean);
+  const ids2 = RULES[1].filter(rawData).map(r => r['Id_Unidad']).filter(Boolean);
+  const ids3 = RULES[2].filter(rawData).map(r => r['Id_Unidad']).filter(Boolean);
+  const ids4 = RULES[3].filter(rawData).map(r => r['Id_Unidad']).filter(Boolean);
+
+  const exclude5 = new Set([...ids1, ...ids2, ...ids3, ...ids4].map(String));
+
+  let ids5 = [], ids6 = [];
+  if (bulkyLoaded) {
+    ids5 = RULES[4].filter(rawData, exclude5).map(r => r['Id_Unidad']).filter(Boolean);
+    const exclude6 = new Set([...ids4, ...ids5].map(String));
+    ids6 = RULES[5].filter(rawData, exclude6).map(r => r['Id_Unidad']).filter(Boolean);
+  }
+
+  results = [
+    { rule: RULES[0], ids: ids1, filename: RULES[0].filename() },
+    { rule: RULES[1], ids: ids2, filename: RULES[1].filename() },
+    { rule: RULES[2], ids: ids3, filename: RULES[2].filename() },
+    { rule: RULES[3], ids: ids4, filename: RULES[3].filename() },
+    { rule: RULES[4], ids: ids5, filename: RULES[4].filename(), pending: !bulkyLoaded },
+    { rule: RULES[5], ids: ids6, filename: RULES[5].filename(), pending: !bulkyLoaded },
+  ];
+
+  const counts = {};
+  results.forEach(r => { if (!r.pending) counts[r.rule.id] = Array.isArray(r.ids) ? r.ids.length : 0; });
+  renderRuleCards(counts);
+
+  const total = results.filter(r => !r.pending).reduce((s, r) => s + (Array.isArray(r.ids) ? r.ids.length : 0), 0);
+  document.getElementById('stat-total').textContent = total.toLocaleString('pt-BR');
+  document.getElementById('btn-export-all').disabled = !bulkyLoaded;
+
+  renderResultsTable();
+}
+
+// ── Results table ─────────────────────────────────────────────────
+function renderResultsTable() {
+  const area = document.getElementById('results-area');
+  area.innerHTML = `<table class="result-table">
+    <thead><tr>
+      <th>#</th><th>Arquivo</th><th>Regras</th><th style="text-align:right">IDs</th><th>Nome</th><th></th>
+    </tr></thead>
+    <tbody>
+      ${results.map(({rule, ids, filename, pending}) => `<tr>
+        <td class="file-num">${rule.id}</td>
+        <td class="file-label">${rule.label}</td>
+        <td class="file-rules">${rule.tags.map(t=>`<span class="tag ${t.includes('∈')||t.includes('Bulky')?'bulky':''}">${t}</span>`).join('')}</td>
+        <td class="count-cell ${pending?'waiting':(ids||[]).length===0?'zero':''}">${pending?'aguarda bulky':(ids||[]).length===0?'—':(ids||[]).length.toLocaleString('pt-BR')}</td>
+        <td class="fname-cell">${pending?'—':filename}</td>
+        <td><button class="dl-btn" ${pending||(ids||[]).length===0?'disabled':''} onclick="downloadOne(${rule.id})">↓ Baixar</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+function resetResults() {
+  document.getElementById('stat-total').textContent = '—';
+  document.getElementById('btn-export-all').disabled = true;
+  document.getElementById('results-area').innerHTML = `<div class="empty-state"><div class="big-icon">📦</div><p>Importe o CSV principal e o CSV Bulky</p><small>Os 6 arquivos serão gerados automaticamente</small></div>`;
+}
+
+// ── Download ──────────────────────────────────────────────────────
+function downloadOne(ruleId) {
+  const r = results.find(x => x.rule.id === ruleId);
+  if (!r || r.pending || r.ids.length === 0) return;
+  triggerDownload('Id_Unidad\n' + r.ids.join('\n'), r.filename);
+}
+
+document.getElementById('btn-export-all').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-export-all');
+  btn.disabled = true; btn.textContent = '⏳ Gerando ZIP...';
+  try {
+    const zip = new JSZip();
+    results.filter(r => !r.pending && r.ids.length > 0).forEach(r => {
+      zip.file(r.filename, 'Id_Unidad\n' + r.ids.join('\n'));
+    });
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `Roteirizacao_V2_${dateStr}.zip`;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(url);
+    toast(`✔ ZIP exportado com sucesso`);
+  } catch(e) { toast(`Erro: ${e.message}`); }
+  btn.disabled = false; btn.textContent = '↓ Exportar ZIP com 6 arquivos';
+});
+
+function triggerDownload(content, filename) {
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename;
+  a.style.display = 'none'; document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3000);
+}
+</script>
+</body>
+</html>
